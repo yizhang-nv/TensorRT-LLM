@@ -371,6 +371,20 @@ def check_model_op_tests(
     ]
 
 
+def _is_runtime_infrastructure(tree: ast.Module) -> bool:
+    """Whether a model ``ops/`` module is runtime infrastructure rather than an entry.
+
+    A module that defines classes and no ``OpWrapper`` subclass, such as a family's KV cache
+    manager handed to the engine through ``RuntimeHooks``, is not an op: the tree's contract
+    tests take only ``OpWrapper`` subclasses as entries. A module of bare functions defines no
+    class, so it is still read as an entry and refused.
+    """
+    classes = [node for node in tree.body if isinstance(node, ast.ClassDef)]
+    return bool(classes) and not any(
+        _is_opwrapper_base(base) for cls in classes for base in cls.bases
+    )
+
+
 def _dependency_checks(repo_root: Path, target_rel: str) -> list[Check]:
     """Audit static imports within the target, its family and catalog reexports.
 
@@ -474,7 +488,11 @@ def _dependency_checks(repo_root: Path, target_rel: str) -> list[Check]:
                 else ()
             )
         )
-        is_entry = len(op_parts) == 2 and not source.name.startswith("_")
+        is_entry = (
+            len(op_parts) == 2
+            and not source.name.startswith("_")
+            and (home == catalog or not _is_runtime_infrastructure(tree))
+        )
         if is_entry:
             entries.add(source)
             if home == catalog:

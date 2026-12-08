@@ -1003,6 +1003,39 @@ def test_model_op_test_layout_preserves_owner_and_category(
     assert any(c.detail == str(tmp_path / test) for c in checks)
 
 
+def test_a_family_cache_manager_under_ops_is_infrastructure_and_a_bare_function_is_not(
+    tmp_path: Path,
+) -> None:
+    # A KV cache manager the target hands the engine lives under the family's ops/ but is no
+    # op: it defines a class and no OpWrapper subclass, so it owes no entry contract or test.
+    family = (tmp_path / _LAYOUT_TARGET).parent
+    cache = family / "ops" / "cache" / "cache_manager.py"
+    cache.parent.mkdir(parents=True)
+    cache.write_text(
+        "from tensorrt_llm._torch.attention.backends.sparse import DSACacheManagerV2\n\n\n"
+        "class FamilyCacheManager(DSACacheManagerV2):\n    pass\n",
+        encoding="utf-8",
+    )
+    model = tmp_path / _LAYOUT_TARGET / "modeling.py"
+    model.parent.mkdir(parents=True, exist_ok=True)
+    model.write_text("from ..ops.cache.cache_manager import FamilyCacheManager\n", encoding="utf-8")
+    checks = delivery._dependency_checks(tmp_path, _LAYOUT_TARGET)
+    assert all(c.passed for c in checks), checks
+    assert not any(c.name.startswith(("entry:", "test:")) for c in checks), checks
+    # A module of bare functions under ops/ is still an entry, and refused.
+    bare = family / "ops" / "gemm" / "bare.py"
+    bare.parent.mkdir(parents=True)
+    bare.write_text("def bare(x):\n    return x\n", encoding="utf-8")
+    model.write_text(
+        "from ..ops.cache.cache_manager import FamilyCacheManager\n"
+        "from ..ops.gemm.bare import bare\n",
+        encoding="utf-8",
+    )
+    failures = [c for c in delivery._dependency_checks(tmp_path, _LAYOUT_TARGET) if not c.passed]
+    assert any("no OpWrapper subclass" in c.detail for c in failures), failures
+    assert not any("cache_manager" in c.name for c in failures), failures
+
+
 @pytest.mark.parametrize("shared", [False, True], ids=["target", "shared"])
 @pytest.mark.parametrize("mirrored", [False, True], ids=["category_dir", "ops_dir"])
 def test_op_matrix_layout_retains_collected_launcher_and_rank_body(
