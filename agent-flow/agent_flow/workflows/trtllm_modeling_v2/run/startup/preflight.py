@@ -1128,8 +1128,11 @@ def resolve_target_identity(
     """Return ``(family, target_rel)`` for this run.
 
     The family and the checkpoint segment are derived and overridable through
-    ``task.yaml``'s ``target`` block. The family comes from the checkpoint's
-    own ``architectures[0]``, which is the same string routing keys on: the
+    ``task.yaml``'s ``target`` block, as are the architecture and parallel segments of the
+    directory name (``arch_segment``, ``parallel_segment``; default ``arch`` and ``parallel``):
+    ``sm_10x`` and ``default`` name one ModelCore over several architectures and every layout
+    routing sends it, while ``arch`` stays the one the receipts are keyed by. The family comes
+    from the checkpoint's own ``architectures[0]``, which is the same string routing keys on: the
     family whose ``routing.py`` registers it with ``@routes``, else a new
     family named after it.
     """
@@ -1160,10 +1163,15 @@ def resolve_target_identity(
         task_data["checkpoint_path"]
     )
 
-    target_rel = (
-        f"{MODELING_V2_PACKAGE}/models/{family}/"
-        f"{segment}__{task_data['arch']}__{task_data['parallel']}"
-    )
+    arch = override.get("arch_segment") or task_data["arch"]
+    series = re.match(r"^sm_(\d+)x$", str(arch))
+    if series and not str(task_data["arch"]).startswith(f"sm_{series.group(1)}"):
+        raise PreflightError(
+            f"`target.arch_segment: {arch}` names the sm_{series.group(1)}x series, which does "
+            f"not include the run's `arch: {task_data['arch']}`"
+        )
+    parallel = override.get("parallel_segment") or task_data["parallel"]
+    target_rel = f"{MODELING_V2_PACKAGE}/models/{family}/{segment}__{arch}__{parallel}"
     return family, target_rel
 
 

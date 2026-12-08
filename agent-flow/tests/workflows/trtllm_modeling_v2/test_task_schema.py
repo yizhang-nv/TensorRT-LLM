@@ -105,6 +105,18 @@ def test_source_restriction_is_not_a_supported_production_task_option(tmp_path):
         task_schema.load_and_validate_task_yaml(_write(tmp_path, spec))
 
 
+def test_the_target_segments_are_package_names_and_the_architecture_one_names_sm(tmp_path):
+    spec = _valid_spec(tmp_path)
+    spec["target"] = {"arch_segment": "sm_10x", "parallel_segment": "default"}
+    assert load_and_validate_task_yaml(_write(tmp_path, spec))["target"]["arch_segment"] == "sm_10x"
+    spec["target"] = {"arch_segment": "gb300", "parallel_segment": "Default"}
+    with pytest.raises(task_schema.TaskSchemaError) as excinfo:
+        load_and_validate_task_yaml(_write(tmp_path, spec))
+    message = str(excinfo.value)
+    assert "'target.arch_segment' names the architectures" in message
+    assert "'target.parallel_segment' is a Python package directory name" in message
+
+
 DISAGG_LAUNCHER = tree_anchors.ANCHORS["disagg_launcher"].hint
 
 

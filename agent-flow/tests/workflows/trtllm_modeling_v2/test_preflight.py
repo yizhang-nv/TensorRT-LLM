@@ -134,6 +134,30 @@ def test_a_mistral_native_checkpoint_passes_preflight_with_the_family_the_spec_n
         preflight.check_checkpoint(checkpoint)
 
 
+def test_the_target_directory_takes_the_architecture_and_parallel_segments_the_spec_names(tmp_path):
+    # One ModelCore over several 10.x architectures and every layout routing sends it; the run's
+    # own `arch` still keys the receipts and its `parallel` the members.
+    task = _task(
+        tmp_path,
+        parallel="unified",
+        target={
+            "family": "mistral_large4",
+            "checkpoint_segment": "mistral_large_4_nvfp4",
+            "arch_segment": "sm_10x",
+            "parallel_segment": "default",
+        },
+    )
+    family, target = preflight.resolve_target_identity(task, {})
+    assert family == "mistral_large4"
+    assert target == (
+        f"{MODELING_V2_PACKAGE}/models/mistral_large4/mistral_large_4_nvfp4__sm_10x__default"
+    )
+    # A series must hold the architecture the run measures.
+    task["arch"] = "sm_90"
+    with pytest.raises(PreflightError, match="does not include the run's `arch: sm_90`"):
+        preflight.resolve_target_identity(task, {})
+
+
 def test_a_relative_variant_needs_its_units_benchmark_and_disagg_one_node(tmp_path):
     fp8 = {"llm_api_options": {"kv_cache_config": {"dtype": "fp8"}}, "members": ["dep4"]}
     task = _task(
