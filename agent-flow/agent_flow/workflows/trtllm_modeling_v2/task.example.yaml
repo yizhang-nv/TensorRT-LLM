@@ -113,7 +113,8 @@ features: []
 # REQUIRED: the checkout the target is built in.
 trtllm_repo_path: /path/to/TensorRT-LLM
 
-# Overrides of the derived Python package names: the family (from `architectures[0]`) and the
+# Overrides of the derived Python package names: the family (from `architectures[0]`; required
+# for a Mistral-native checkpoint, which ships params.json and no config.json) and the
 # checkpoint segment (from the directory name).
 # target: {family: qwen3_5, checkpoint_segment: qwen3_5_27b}
 

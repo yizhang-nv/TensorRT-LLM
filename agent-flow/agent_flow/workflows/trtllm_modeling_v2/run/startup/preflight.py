@@ -276,11 +276,24 @@ def claim_devices(
     return tuple(claimed)
 
 
+#: What a Mistral-native checkpoint ships in place of ``config.json``; the engine reads it as is.
+MISTRAL_PARAMS_FILENAME = "params.json"
+
+
 def check_checkpoint(checkpoint_path: str | Path) -> dict[str, Any]:
-    """Assert the checkpoint parses, and return its ``config.json``."""
+    """Assert the checkpoint parses, and return its ``config.json``.
+
+    A Mistral-native checkpoint (``params.json`` and no ``config.json``) states no HuggingFace
+    config, so it returns ``{}``: the family is the spec's ``target.family``.
+    """
     config_path = Path(checkpoint_path) / "config.json"
     if not config_path.is_file():
-        raise PreflightError(f"{config_path} does not exist; this is not a HF checkpoint dir.")
+        if (Path(checkpoint_path) / MISTRAL_PARAMS_FILENAME).is_file():
+            return {}
+        raise PreflightError(
+            f"{config_path} does not exist, nor does {MISTRAL_PARAMS_FILENAME}; this is not a "
+            "HF or Mistral-native checkpoint dir."
+        )
     try:
         data = json.loads(config_path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:

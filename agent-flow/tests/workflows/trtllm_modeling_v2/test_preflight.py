@@ -113,6 +113,27 @@ def test_a_routed_architecture_takes_the_directory_of_the_family_that_routes_it(
     assert fresh == "foo_bar"
 
 
+def test_a_mistral_native_checkpoint_passes_preflight_with_the_family_the_spec_names(tmp_path):
+    # Mistral-native: params.json and consolidated safetensors, no config.json. The engine loads it
+    # as it is, so preflight takes it, and the spec names the family it cannot read off a config.
+    task = _task(tmp_path, parallel="unified", members=["tp4", "tep4", "dep4"])
+    checkpoint = tmp_path / "ckpt"
+    (checkpoint / "config.json").unlink()
+    (checkpoint / "params.json").write_text(json.dumps({"dim": 6144, "n_layers": 72}))
+    assert preflight.check_checkpoint(checkpoint) == {}
+    with pytest.raises(PreflightError, match="Set `target.family`"):
+        preflight.resolve_target_identity(task, {})
+    task["target"] = {"family": "mistral_large4", "checkpoint_segment": "mistral_large_4_nvfp4"}
+    assert preflight.resolve_target_identity(task, {}) == (
+        "mistral_large4",
+        f"{MODELING_V2_PACKAGE}/models/mistral_large4/mistral_large_4_nvfp4__sm_103__unified",
+    )
+    # A directory with neither file is still no checkpoint.
+    (checkpoint / "params.json").unlink()
+    with pytest.raises(PreflightError, match="not a HF or Mistral-native checkpoint"):
+        preflight.check_checkpoint(checkpoint)
+
+
 def test_a_relative_variant_needs_its_units_benchmark_and_disagg_one_node(tmp_path):
     fp8 = {"llm_api_options": {"kv_cache_config": {"dtype": "fp8"}}, "members": ["dep4"]}
     task = _task(
