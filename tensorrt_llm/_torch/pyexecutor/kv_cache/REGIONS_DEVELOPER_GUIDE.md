@@ -17,7 +17,7 @@ registry and pool grouping; see that directory's `AGENTS.md`).
 
 | Term | Meaning | Type |
 |---|---|---|
-| Plane | One kind of data a region stores per model layer, under one buffer role | `Plane` |
+| Plane | One kind of data a region stores per model layer, under one buffer role | `Plane` or `TensorPlane` |
 | Region layer | The planes a region stores for one rank-local model layer | `RegionLayer` |
 | Life cycle | How the region's memory is allocated and when it is handed off to the prefix index | `RegionLifeCycle` |
 | Region | Planes over a set of model layers with one life cycle, and optionally a fixed slot count | `Region` |
@@ -28,12 +28,13 @@ registry and pool grouping; see that directory's `AGENTS.md`).
 
 | Property | Rule |
 |---|---|
-| Supported life cycle | `REQUEST` allocation, `NEVER` handed off: reuse policy `PRIVATE`. `lay_out_regions` rejects every other pair until the native side supports it. |
-| Slots | One slot per living KV cache and beam, held while the cache is suspended and released when it closes. Never published to the prefix index. |
+| Request slot | `REQUEST` with `NEVER` is private to a live request. `DECLARED_POINTS` saves a required checkpoint at selected positions. A suspended request keeps its state. |
+| Token block | `TOKEN_BLOCK` with `BLOCK_BOUNDARIES` stores attention pages. The optional window specifies how many trailing tokens a match needs. |
+| Prefix reuse | All required request groups need checkpoints at the same token position, covered by the required attention pages. |
 | Identity | The region index is part of the native life cycle, so a region never shares a layer group with a layer config's buffers or another region, even with equal parameters. |
 | Numbering | Region layer groups follow every layer-config group, in declaration order. Declaring a region never renumbers the other groups. |
-| Ownership | Each `(layer, role)` belongs to one layer config or one region. A region buffer sits on a layer that has an `SsmLayerConfig`, and sets no reuse policy, `tokens_per_block_override` or sparsity of its own. |
-| Fixed slot count | Set, the region's group gets a pool group of its own with exactly that many GPU slots, taken from the quota before ratio sizing. `resize()`, `adjust()` and the pool-rebalance tuner leave it at that size, and a GPU quota too small to hold it is raised, as for the constraint floors. Unset, the group is sized by ratio like the others. |
+| Ownership | Each `(layer, role)` belongs to one layer config or one region. Request buffers use `SsmLayerConfig` layers and token-block buffers use `AttentionLayerConfig` layers. Each buffer sets no reuse policy, `tokens_per_block_override` or sparsity of its own. |
+| Fixed slot count | For request regions only. When set, the group gets a pool group of its own with exactly that many GPU slots, taken from the quota before ratio sizing. `resize()`, `adjust()` and the pool-rebalance tuner leave it at that size, and a GPU quota too small to hold it is raised, as for the constraint floors. Unset, the group is sized by ratio like the others. |
 
 **The provider computes the fixed slot count.** The core does not count owners. A count that must
 let every owner resume includes the headroom `KvCache.resume` needs: resume fails when any pool
